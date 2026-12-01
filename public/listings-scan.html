@@ -3,13 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Card Crafter - Multi-Account Crafting Tool</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            max-width: 1<!DOCTYPE html>
-<html>
-<head>
     <title>Listed Items Scanner</title>
     <style>
         * { box-sizing: border-box; }
@@ -142,6 +135,15 @@
         }
         .status-market { background: #dbeafe; color: #1e40af; }
         .status-other  { background: #f1f5f9; color: #475569; }
+        .user-need-badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .user-need-true { background: #d1fae5; color: #065f46; }
+        .user-need-false { background: #fee2e2; color: #991b1b; }
 
         .log-container {
             background-color: white;
@@ -192,12 +194,12 @@
         <div class="row">
             <div class="field">
                 <label for="categoryInput">Category:</label>
-<select id="categoryInput">
-    <option value="1" selected>CS (1)</option>
-    <option value="2">Str (2)</option>
-    <option value="73">KL (73)</option>
-    <option value="205">EWC (205)</option>
-</select>
+                <select id="categoryInput">
+                    <option value="1" selected>CS (1)</option>
+                    <option value="2">Str (2)</option>
+                    <option value="73">KL (73)</option>
+                    <option value="205">EWC (205)</option>
+                </select>
             </div>
             <div class="field">
                 <label for="typeInput">Type:</label>
@@ -268,13 +270,14 @@
     const PAGE_SIZE = 40;
 
     // ============ Column definitions per type ============
-    // Each column: { key, label, get(marketItem, index) -> value, class? }
+    // Each column: { key, label, get(marketItem, index) -> value, class?, badge?, userNeedBadge? }
     const COMMON_COLUMNS = [
-        { key: '_idx',      label: '#',           get: (_m, i) => i + 1 },
-        { key: 'marketId',  label: 'Market ID',   get: m => m?.marketId,   class: 'mono' },
-        { key: 'price',     label: 'Price',       get: m => m?.price,      class: 'price' },
-        { key: 'minOffer',  label: 'Min Offer',   get: m => m?.minOffer },
-        { key: 'type',      label: 'Type',        get: m => m?.type,       badge: true }
+        { key: '_idx',        label: '#',           get: (_m, i) => i + 1 },
+        { key: 'marketId',    label: 'Market ID',   get: m => m?.marketId,   class: 'mono' },
+        { key: 'price',       label: 'Price',       get: m => m?.price,      class: 'price' },
+        { key: 'minOffer',    label: 'Min Offer',   get: m => m?.minOffer },
+        { key: 'isUserNeed',  label: 'User Need',   get: m => m?.isUserNeed, userNeedBadge: true },
+        { key: 'type',        label: 'Type',        get: m => m?.type,       badge: true }
     ];
 
     const TYPE_COLUMNS = {
@@ -519,14 +522,23 @@
             const tr = document.createElement('tr');
             for (const col of currentColumns) {
                 const td = document.createElement('td');
-                const v = toDisplay(col.get(item, idx));
+                const rawValue = col.get(item, idx);
+                const displayValue = toDisplay(rawValue);
 
-                if (col.badge && v) {
-                    const statusClass = v === 'market' ? 'status-market' : 'status-other';
-                    td.innerHTML = `<span class="status-badge ${statusClass}">${v}</span>`;
+                if (col.userNeedBadge && rawValue !== undefined && rawValue !== null) {
+                    // true/false badge for isUserNeed
+                    const boolVal = rawValue === true || rawValue === 'true';
+                    const badgeClass = boolVal ? 'user-need-true' : 'user-need-false';
+                    const label = boolVal ? 'YES' : 'NO';
+                    td.innerHTML = `<span class="user-need-badge ${badgeClass}">${label}</span>`;
+                } else if (col.badge && displayValue) {
+                    // status badge for type column
+                    const statusClass = displayValue === 'market' ? 'status-market' : 'status-other';
+                    td.innerHTML = `<span class="status-badge ${statusClass}">${displayValue}</span>`;
                 } else {
-                    td.textContent = v;
+                    td.textContent = displayValue;
                 }
+
                 if (col.class) td.className = col.class;
                 tr.appendChild(td);
             }
@@ -623,7 +635,14 @@
 
         let csv = cols.map(c => escape(c.label)).join(',') + '\n';
         allItems.forEach((item, idx) => {
-            csv += cols.map(c => escape(toDisplay(c.get(item, idx)))).join(',') + '\n';
+            csv += cols.map(c => {
+                let val = c.get(item, idx);
+                // Special handling for boolean isUserNeed column in CSV (export as true/false)
+                if (c.key === 'isUserNeed') {
+                    return val === true ? 'true' : 'false';
+                }
+                return escape(toDisplay(val));
+            }).join(',') + '\n';
         });
 
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
